@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-24.04
+    services:
+      kafka:
+        image: apache/kafka:3.9.0
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config librdkafka-dev libglib2.0-dev
+      - run: make -C src
+      - name: Send 10 trades and receive the same 10
+        run: |
+          trade='(Buy|Sell) [0-9]+ [A-Z]+ @ [0-9]+$'
+          ./src/consumer > consumer.log 2>&1 &
+          consumer=$!
+          ./src/producer > producer.log 2>&1
+          for _ in $(seq 60); do
+            [ "$(grep -cE "$trade" consumer.log)" -ge 10 ] && break
+            sleep 1
+          done
+          kill -INT "$consumer"
+          wait "$consumer"
+          diff <(grep -oE "$trade" producer.log) <(grep -oE "$trade" consumer.log)
+      - if: failure()
+        run: cat producer.log consumer.log
