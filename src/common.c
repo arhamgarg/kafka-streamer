@@ -1,4 +1,4 @@
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <librdkafka/rdkafka.h>
 
 static void set_config(rd_kafka_conf_t *conf, char *key, char *value) {

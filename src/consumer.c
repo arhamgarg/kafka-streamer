@@ -1,4 +1,4 @@
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <librdkafka/rdkafka.h>
 
 #include "common.c"
@@ -52,6 +52,8 @@ int main(int argc, char **argv) {
 
   signal(SIGINT, stop);
 
+  int status = 0;
+
   while (run) {
     rd_kafka_message_t *message = rd_kafka_consumer_poll(consumer, 500);
 
@@ -60,14 +62,15 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    if (message->err) {
-      if (message->err == RD_KAFKA_RESP_ERR__PARTITION_EOF) {
-      } else {
-        g_message("Consumer error: %s", rd_kafka_message_errstr(message));
-        return 1;
-      }
-    } else {
-      g_message("%s", (char *)message->payload);
+    if (message->err == RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART) {
+      g_message("Waiting for topic \"%s\" to exist...", topic);
+    } else if (message->err &&
+               message->err != RD_KAFKA_RESP_ERR__PARTITION_EOF) {
+      g_message("Consumer error: %s", rd_kafka_message_errstr(message));
+      status = 1;
+      run = 0;
+    } else if (!message->err) {
+      g_message("%.*s", (int)message->len, (const char *)message->payload);
     }
 
     rd_kafka_message_destroy(message);
@@ -78,5 +81,5 @@ int main(int argc, char **argv) {
 
   rd_kafka_destroy(consumer);
 
-  return 0;
+  return status;
 }

@@ -1,4 +1,4 @@
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <librdkafka/rdkafka.h>
 
 #include "common.c"
@@ -42,11 +42,11 @@ int main(int argc, char **argv) {
                            "MSFT", "NVDA", "TSLA"};
 
   for (int i = 0; i < message_count; i++) {
-    const char *side = sides[random() % ARR_SIZE(sides)];
-    const char *symbol = symbols[random() % ARR_SIZE(symbols)];
+    const char *side = sides[g_random_int_range(0, ARR_SIZE(sides))];
+    const char *symbol = symbols[g_random_int_range(0, ARR_SIZE(symbols))];
 
-    int quantity = (random() % 5000) + 1;
-    int price = (random() % 500) + 10;
+    int quantity = g_random_int_range(1, 5001);
+    int price = g_random_int_range(10, 510);
 
     char message[256];
     snprintf(message, sizeof(message), "%s %d %s @ %d", side, quantity, symbol,
@@ -54,10 +54,14 @@ int main(int argc, char **argv) {
 
     size_t message_len = strlen(message);
 
-    err = rd_kafka_producev(producer, RD_KAFKA_V_TOPIC(topic),
-                            RD_KAFKA_V_MSGFLAGS(RD_KAFKA_MSG_F_COPY),
-                            RD_KAFKA_V_VALUE(message, message_len),
-                            RD_KAFKA_V_OPAQUE(NULL), RD_KAFKA_V_END);
+    while ((err = rd_kafka_producev(
+                producer, RD_KAFKA_V_TOPIC(topic),
+                RD_KAFKA_V_MSGFLAGS(RD_KAFKA_MSG_F_COPY),
+                RD_KAFKA_V_VALUE(message, message_len),
+                RD_KAFKA_V_OPAQUE(NULL), RD_KAFKA_V_END)) ==
+           RD_KAFKA_RESP_ERR__QUEUE_FULL) {
+      rd_kafka_poll(producer, 100);
+    }
 
     if (err) {
       g_error("Failed to produce to topic %s: %s", topic,
