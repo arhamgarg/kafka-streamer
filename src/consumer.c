@@ -13,9 +13,22 @@ int main(int argc, char **argv) {
   rd_kafka_resp_err_t err;
   char errstr[512];
 
+  char *brokers = "127.0.0.1:9092";
+  char *topic = "stock_trades";
+
+  GOptionEntry entries[] = {
+      {"brokers", 'b', 0, G_OPTION_ARG_STRING, &brokers,
+       "Kafka bootstrap servers (default 127.0.0.1:9092)", "HOST:PORT"},
+      {"topic", 't', 0, G_OPTION_ARG_STRING, &topic,
+       "Topic to consume from (default stock_trades)", "NAME"},
+      G_OPTION_ENTRY_NULL};
+
+  parse_options(&argc, &argv, entries,
+                "Print every message on a Kafka topic until Ctrl+C.");
+
   conf = rd_kafka_conf_new();
 
-  set_config(conf, "bootstrap.servers", "localhost:9092");
+  set_config(conf, "bootstrap.servers", brokers);
 
   set_config(conf, "group.id", "kafka-streamer");
   set_config(conf, "auto.offset.reset", "earliest");
@@ -31,7 +44,6 @@ int main(int argc, char **argv) {
 
   conf = NULL;
 
-  const char *topic = "stock_trades";
   rd_kafka_topic_partition_list_t *subscription =
       rd_kafka_topic_partition_list_new(1);
 

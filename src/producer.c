@@ -18,10 +18,35 @@ int main(int argc, char **argv) {
   rd_kafka_resp_err_t err;
   char errstr[512];
 
+  char *brokers = "127.0.0.1:9092";
+  char *topic = "stock_trades";
+  int message_count = 10;
+  gboolean quiet = FALSE;
+
+  GOptionEntry entries[] = {
+      {"brokers", 'b', 0, G_OPTION_ARG_STRING, &brokers,
+       "Kafka bootstrap servers (default 127.0.0.1:9092)", "HOST:PORT"},
+      {"topic", 't', 0, G_OPTION_ARG_STRING, &topic,
+       "Topic to produce to (default stock_trades)", "NAME"},
+      {"count", 'n', 0, G_OPTION_ARG_INT, &message_count,
+       "Number of trades to send (default 10)", "N"},
+      {"quiet", 'q', 0, G_OPTION_ARG_NONE, &quiet,
+       "Print only the summary, not each trade", NULL},
+      G_OPTION_ENTRY_NULL};
+
+  parse_options(&argc, &argv, entries,
+                "Send random stock trades to a Kafka topic, then print the "
+                "throughput.");
+
+  if (message_count < 1) {
+    g_printerr("--count must be at least 1\n");
+    return 2;
+  }
+
   conf = rd_kafka_conf_new();
 
-  set_config(conf, "bootstrap.servers", "localhost:9092");
-  
+  set_config(conf, "bootstrap.servers", brokers);
+
   set_config(conf, "acks", "all");
 
   rd_kafka_conf_set_dr_msg_cb(conf, dr_msg_cb);
@@ -35,11 +60,11 @@ int main(int argc, char **argv) {
 
   conf = NULL;
 
-  int message_count = 10;
-  const char *topic = "stock_trades";
   const char *sides[] = {"Buy", "Sell"};
   const char *symbols[] = {"AAPL", "AMZN", "GOOG", "META",
                            "MSFT", "NVDA", "TSLA"};
+
+  gint64 start = g_get_monotonic_time();
 
   for (int i = 0; i < message_count; i++) {
     const char *side = sides[g_random_int_range(0, ARR_SIZE(sides))];
@@ -67,7 +92,7 @@ int main(int argc, char **argv) {
       g_error("Failed to produce to topic %s: %s", topic,
               rd_kafka_err2str(err));
       return 1;
-    } else {
+    } else if (!quiet) {
       g_message("%s", message);
     }
 
@@ -75,13 +100,17 @@ int main(int argc, char **argv) {
   }
 
   g_message("Flushing final messages..");
-  rd_kafka_flush(producer, 10 * 1000);
+  rd_kafka_flush(producer, 60 * 1000);
 
   if (rd_kafka_outq_len(producer) > 0) {
     g_error("%d message(s) were not delivered", rd_kafka_outq_len(producer));
   }
 
-  g_message("%d trade events produced to topic \"%s\".", message_count, topic);
+  double seconds = (g_get_monotonic_time() - start) / (double)G_USEC_PER_SEC;
+
+  g_message("%d trade events produced to topic \"%s\" in %.3f s (%.0f "
+            "messages/s).",
+            message_count, topic, seconds, message_count / seconds);
 
   rd_kafka_destroy(producer);
 
