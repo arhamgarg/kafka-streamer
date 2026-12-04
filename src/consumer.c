@@ -65,14 +65,20 @@ int main(int argc, char **argv) {
   signal(SIGINT, stop);
 
   int status = 0;
+  gboolean idle = FALSE;
 
   while (run) {
     rd_kafka_message_t *message = rd_kafka_consumer_poll(consumer, 500);
 
     if (!message) {
-      g_message("Waiting...");
+      if (!idle) {
+        g_message("Waiting for messages...");
+        idle = TRUE;
+      }
       continue;
     }
+
+    idle = FALSE;
 
     if (message->err == RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART) {
       g_message("Waiting for topic \"%s\" to exist...", topic);
